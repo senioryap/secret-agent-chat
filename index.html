@@ -419,21 +419,88 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
   /* ── 반응형 ───────────────────────────────────────────────────── */
+  /* 모바일에서 화면이 과하게 크게 보이지 않도록 글자·여백·말풍선을 한 단계 축소 */
   @media (max-width: 640px) {
-    .invite-form { grid-template-columns: 1fr; }
-    .invite-form .btn { height: 44px; }
-    .modal { padding: 8px; align-items: flex-end; }
-    .modal-panel { max-height: 92dvh; padding: 16px 14px; border-radius: 18px 18px 14px 14px; }
-    .invite-row { flex-direction: column; align-items: stretch; }
-    .invite-actions { justify-content: flex-end; }
-    .msg { max-width: 88%; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    body { font-size: 13.5px; line-height: 1.45; }
+
+    /* 로그인 */
+    #login-view { padding: 16px 12px; }
+    .login-card { padding: 20px 16px 16px; border-radius: 16px; }
+    .login-card h1 { font-size: 19px; }
+    .login-desc { font-size: 13px; }
+    .login-card label { font-size: 12.5px; }
+    .login-card input { padding: 10px 11px; border-radius: 10px; }
+    .login-card .btn { padding: 10px 12px; font-size: 14px; border-radius: 10px; }
+
+    /* 헤더 */
+    .chat-header {
+      gap: 8px;
+      padding: 8px 10px;
+      padding-top: calc(8px + env(safe-area-inset-top));
+    }
+    .room-title { font-size: 14.5px; }
+    .me-line { font-size: 11.5px; gap: 5px; }
+    #me-label { max-width: 34vw; }
+    .badge { font-size: 10px; padding: 1px 6px; }
     .status-text { display: none; }
-    .header-right { gap: 6px; }
-    .btn { padding: 8px 11px; }
+    .header-right { gap: 5px; }
+    .header-right .btn.small { padding: 5px 8px; font-size: 12px; border-radius: 8px; }
+
+    /* 메시지 목록·말풍선 */
+    .messages { padding: 12px 10px 6px; gap: 8px; }
+    .empty-hint { padding: 18px; font-size: 13px; }
+    .date-divider { margin: 6px 0 0; font-size: 11px; gap: 8px; }
+    .msg { max-width: 86%; gap: 3px; }
+    .msg-meta { font-size: 11px; gap: 5px; padding: 0 3px; }
+    .msg-label { max-width: 150px; }
+    .msg-bubble { padding: 7px 10px; border-radius: 4px 14px 14px 14px; }
+    .msg.own .msg-bubble { border-radius: 14px 4px 14px 14px; }
+    .msg-content { font-size: 13.5px; line-height: 1.5; }
+    .msg-image { width: min(240px, 100%); border-radius: 10px; margin-bottom: 5px; }
+
+    /* 입력창: 글자는 16px 유지(포커스 시 자동 확대 방지), 높이·버튼만 축소 */
+    .composer-wrap {
+      padding: 8px 10px;
+      padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    }
+    .composer-row { gap: 6px; }
+    .composer-row textarea {
+      min-height: 40px;
+      max-height: 120px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      line-height: 1.35;
+    }
+    .composer-row .btn { height: 40px; padding: 0 13px; border-radius: 12px; font-size: 13.5px; }
+    .composer-row .btn.icon-btn { padding: 0 9px; font-size: 16px; }
+    .photo-preview { gap: 8px; margin-bottom: 6px; padding: 6px 8px; border-radius: 12px; }
+    .photo-preview img { width: 44px; height: 44px; border-radius: 8px; }
+    .photo-preview-name { font-size: 12px; }
+    .composer-foot { margin-top: 3px; font-size: 10.5px; }
+
+    /* 초대 관리 모달 */
+    .invite-form { grid-template-columns: 1fr; gap: 8px; }
+    .invite-form .btn { height: 42px; }
+    .field label { font-size: 12px; }
+    .field input, .field select { font-size: 14px; padding: 9px 11px; border-radius: 10px; }
+    .modal { padding: 8px; align-items: flex-end; }
+    .modal-panel { max-height: 92dvh; padding: 14px 12px; border-radius: 16px 16px 12px 12px; gap: 12px; }
+    .modal-head h2 { font-size: 15px; }
+    .result-card { padding: 12px; border-radius: 12px; }
+    .result-label { font-size: 14px; }
+    .invite-row { flex-direction: column; align-items: stretch; padding: 9px 10px; }
+    .invite-actions { justify-content: flex-end; }
+    .toast { bottom: 16px; padding: 9px 14px; font-size: 12.5px; max-width: calc(100vw - 24px); }
+    .btn { padding: 7px 10px; font-size: 13px; }
   }
   @media (max-width: 420px) {
-    .room-title { font-size: 15px; }
-    .msg { max-width: 92%; }
+    .room-title { font-size: 14px; }
+    .msg { max-width: 88%; }
+    .msg-content { font-size: 13px; }
+    .msg-image { width: min(220px, 100%); }
+    .composer-row .btn { padding: 0 11px; }
+    .composer-row .btn.icon-btn { padding: 0 8px; }
   }
 </style>
 </head>
