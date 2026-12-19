@@ -237,6 +237,9 @@
   }
   .msg.own .msg-bubble { background: var(--own); border-color: transparent; border-radius: 16px 4px 16px 16px; }
   .msg-content { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
+  .msg-image-link { display: block; }
+  .msg-image { display: block; max-width: 100%; width: 320px; height: auto; border-radius: 12px; margin-bottom: 6px; cursor: pointer; background: var(--surface-2); }
+  .msg-image-link:last-child .msg-image { margin-bottom: 0; }
 
   .composer-wrap {
     flex: 0 0 auto;
@@ -262,6 +265,15 @@
   }
   .composer-row textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
   .composer-row .btn { height: 44px; padding: 0 18px; border-radius: 14px; }
+  .composer-row .btn.icon-btn { padding: 0 12px; font-size: 18px; flex: 0 0 auto; }
+  .composer-row .btn.listening { color: var(--danger); border-color: var(--danger); }
+  .photo-preview {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 8px; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2);
+  }
+  .photo-preview img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; flex: 0 0 auto; }
+  .photo-preview-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-muted); }
   .composer-foot { display: flex; justify-content: flex-end; margin-top: 4px; font-size: 11px; color: var(--text-muted); }
   #char-count.near { color: var(--danger); font-weight: 700; }
 
@@ -472,10 +484,18 @@
     </div>
 
     <form id="composer" class="composer-wrap">
+      <div id="photo-preview" class="photo-preview" hidden>
+        <img id="photo-preview-img" alt="보낼 사진 미리보기">
+        <span id="photo-preview-name" class="photo-preview-name"></span>
+        <button type="button" id="photo-cancel" class="btn ghost small" aria-label="사진 취소">✕ 취소</button>
+      </div>
       <div class="composer-row">
         <textarea id="content" rows="1" maxlength="4000" placeholder="메시지 입력… (Enter 전송, Shift+Enter 줄바꿈)" aria-label="메시지 입력"></textarea>
+        <button type="button" id="photo-btn" class="btn ghost icon-btn" aria-label="사진 보내기" title="사진 보내기">🖼️</button>
+        <button type="button" id="mic-btn" class="btn ghost icon-btn" aria-label="음성으로 입력" title="음성으로 입력" aria-pressed="false">🎤</button>
         <button type="submit" id="send-btn" class="btn primary">전송</button>
       </div>
+      <input type="file" id="photo-input" accept="image/*" hidden>
       <div class="composer-foot"><span id="char-count">0 / 4000</span></div>
     </form>
   </section>
@@ -535,7 +555,7 @@
       <span class="badge msg-badge"></span>
       <time class="msg-time"></time>
     </div>
-    <div class="msg-bubble"><div class="msg-content"></div></div>
+    <div class="msg-bubble"><a class="msg-image-link" target="_blank" rel="noopener noreferrer" hidden><img class="msg-image" alt="사진" loading="lazy"></a><div class="msg-content"></div></div>
   </article>
 </template>
 
@@ -647,6 +667,7 @@
     pollTimer: null,
     polling: false,
     sending: false,
+    pendingPhoto: null,
     inviteCreating: false
   };
 
@@ -676,6 +697,13 @@
     composer: $('composer'),
     content: $('content'),
     sendBtn: $('send-btn'),
+    micBtn: $('mic-btn'),
+    photoBtn: $('photo-btn'),
+    photoInput: $('photo-input'),
+    photoPreview: $('photo-preview'),
+    photoPreviewImg: $('photo-preview-img'),
+    photoPreviewName: $('photo-preview-name'),
+    photoCancel: $('photo-cancel'),
     charCount: $('char-count'),
 
     inviteModal: $('invite-modal'),
@@ -768,7 +796,7 @@
     var opts = options || {};
     var headers = new Headers(opts.headers || {});
     if (state.token) headers.set('Authorization', 'Bearer ' + state.token);
-    if (opts.body !== undefined && !headers.has('Content-Type')) {
+    if (opts.body !== undefined && !headers.has('Content-Type') && !(typeof FormData !== 'undefined' && opts.body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
     }
     return fetch(state.api + path, {
@@ -821,6 +849,8 @@
     els.messages.replaceChildren();
     els.emptyHint.hidden = true;
     els.content.value = '';
+    clearPendingPhoto();
+    stopVoice();
     autoResize();
     updateCounter();
 
@@ -884,6 +914,8 @@
 
   function logout() {
     stopPolling();
+    stopVoice();
+    clearPendingPhoto();
     lsRemove(LS_API);
     lsRemove(LS_TOKEN);
     state.api = '';
@@ -965,7 +997,24 @@
       timeEl.textContent = '';
     }
 
-    node.querySelector('.msg-content').textContent = String(m.content == null ? '' : m.content);
+    var contentText = String(m.content == null ? '' : m.content);
+    var contentEl = node.querySelector('.msg-content');
+    contentEl.textContent = contentText;
+    contentEl.hidden = contentText === '';
+
+    if (m.image_url) {
+      var link = node.querySelector('.msg-image-link');
+      var img = node.querySelector('.msg-image');
+      link.href = String(m.image_url);
+      img.src = String(m.image_url);
+      if (m.image_width && m.image_height) {
+        img.width = Number(m.image_width);
+        img.height = Number(m.image_height);
+        img.style.aspectRatio = Number(m.image_width) + ' / ' + Number(m.image_height);
+      }
+      link.hidden = false;
+    }
+
     els.messages.appendChild(node);
   }
 
@@ -1073,16 +1122,33 @@
 
   function sendMessage() {
     if (state.sending) return;
+    stopVoice();
     var content = els.content.value.trim();
-    if (!content) { els.content.focus(); return; }
+    var photo = state.pendingPhoto;
+    if (!content && !photo) { els.content.focus(); return; }
 
     state.sending = true;
     els.sendBtn.disabled = true;
+    els.photoBtn.disabled = true;
+    els.micBtn.disabled = true;
+    if (photo) els.sendBtn.textContent = '올리는 중…';
 
-    apiFetch('/messages', {
-      method: 'POST',
-      body: JSON.stringify({ content: content })
-    }).then(function (res) {
+    var request;
+    if (photo) {
+      var form = new FormData();
+      form.append('file', photo.file);
+      form.append('content', content);
+      if (photo.width) form.append('width', String(photo.width));
+      if (photo.height) form.append('height', String(photo.height));
+      request = apiFetch('/messages/image', { method: 'POST', body: form });
+    } else {
+      request = apiFetch('/messages', {
+        method: 'POST',
+        body: JSON.stringify({ content: content })
+      });
+    }
+
+    request.then(function (res) {
       if (!res.ok) {
         return readError(res, '메시지를 보내지 못했습니다.').then(function (msg) { throw new Error(msg); });
       }
@@ -1090,16 +1156,199 @@
     }).then(function (data) {
       if (data && data.message) appendMessages([data.message]);
       els.content.value = '';
+      clearPendingPhoto();
       autoResize();
       updateCounter();
       scrollToBottom(true);
       return pollMessages();
     }).catch(function (err) {
+      // 실패하면 입력한 글과 사진은 그대로 두어 다시 보낼 수 있게 한다.
       toast(err && err.message ? err.message : '메시지를 보내지 못했습니다.');
     }).then(function () {
       state.sending = false;
       els.sendBtn.disabled = false;
+      els.photoBtn.disabled = false;
+      els.micBtn.disabled = false;
+      els.sendBtn.textContent = '전송';
       els.content.focus();
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 🎤 음성으로 텍스트 입력 (브라우저 음성인식, 서버 변경 없음)
+  // ─────────────────────────────────────────────────────────────
+  var SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recognition = null;
+  var listening = false;
+  var voiceBaseText = '';
+  var voiceFinalText = '';
+
+  function setListeningUi(on) {
+    listening = on;
+    els.micBtn.classList.toggle('listening', on);
+    els.micBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    els.micBtn.title = on ? '음성 입력 멈추기' : '음성으로 입력';
+  }
+
+  function stopVoice() {
+    if (recognition && listening) {
+      try { recognition.stop(); } catch (e) { /* 무시 */ }
+    }
+    setListeningUi(false);
+  }
+
+  function startVoice() {
+    if (!SpeechRecognitionCtor) {
+      toast('이 브라우저는 음성 입력을 지원하지 않아요.');
+      return;
+    }
+    recognition = new SpeechRecognitionCtor();
+    recognition.lang = 'ko-KR';
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    voiceBaseText = els.content.value;
+    voiceFinalText = '';
+
+    recognition.onresult = function (event) {
+      var interim = '';
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) voiceFinalText += transcript;
+        else interim += transcript;
+      }
+      var spoken = (voiceFinalText + interim).trim();
+      var sep = voiceBaseText && !/[\s\n]$/.test(voiceBaseText) && spoken ? ' ' : '';
+      els.content.value = (voiceBaseText + sep + spoken).slice(0, MAX_LEN);
+      autoResize();
+      updateCounter();
+    };
+    recognition.onerror = function (event) {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        toast('마이크 권한을 허용해 주세요.');
+      } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        toast('음성 입력이 중단됐어요. 다시 눌러 주세요.');
+      }
+      setListeningUi(false);
+    };
+    recognition.onend = function () {
+      setListeningUi(false);
+      recognition = null;
+      els.content.focus();
+    };
+
+    try {
+      recognition.start();
+      setListeningUi(true);
+      toast('듣고 있어요… 말씀하신 뒤 🎤를 다시 누르세요.');
+    } catch (e) {
+      setListeningUi(false);
+      toast('음성 입력을 시작하지 못했어요.');
+    }
+  }
+
+  function toggleVoice() {
+    if (listening) stopVoice();
+    else startVoice();
+  }
+
+  if (!SpeechRecognitionCtor) els.micBtn.hidden = true;
+
+  // ─────────────────────────────────────────────────────────────
+  // 🖼️ 사진 보내기 (미리보기 + 업로드 전 축소)
+  // ─────────────────────────────────────────────────────────────
+  var MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+  var MAX_PHOTO_SIDE = 1600;
+
+  function clearPendingPhoto() {
+    if (state.pendingPhoto && state.pendingPhoto.previewUrl) {
+      try { URL.revokeObjectURL(state.pendingPhoto.previewUrl); } catch (e) { /* 무시 */ }
+    }
+    state.pendingPhoto = null;
+    els.photoPreview.hidden = true;
+    els.photoPreviewImg.removeAttribute('src');
+    els.photoPreviewName.textContent = '';
+    els.photoInput.value = '';
+  }
+
+  function setPendingPhoto(prepared, originalName) {
+    clearPendingPhoto();
+    var previewUrl = URL.createObjectURL(prepared.blob);
+    state.pendingPhoto = {
+      file: new File([prepared.blob], prepared.filename, { type: prepared.blob.type }),
+      width: prepared.width,
+      height: prepared.height,
+      previewUrl: previewUrl
+    };
+    els.photoPreviewImg.src = previewUrl;
+    var kb = Math.max(1, Math.round(prepared.blob.size / 1024));
+    els.photoPreviewName.textContent = (originalName || prepared.filename) + ' · ' + kb + 'KB';
+    els.photoPreview.hidden = false;
+    els.content.focus();
+  }
+
+  function loadPhotoBitmap(file) {
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(file);
+    }
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+      img.src = url;
+    });
+  }
+
+  function preparePhoto(file) {
+    // GIF는 애니메이션 유지를 위해 축소 없이 원본 전송 (5MB 제한 내)
+    if (file.type === 'image/gif') {
+      if (file.size > MAX_PHOTO_BYTES) return Promise.reject(new Error('GIF 사진은 5MB까지 보낼 수 있어요.'));
+      return loadPhotoBitmap(file).then(function (bmp) {
+        return { blob: file, width: bmp.width, height: bmp.height, filename: 'photo.gif' };
+      }).catch(function () {
+        return { blob: file, width: null, height: null, filename: 'photo.gif' };
+      });
+    }
+    return loadPhotoBitmap(file).then(function (bmp) {
+      var scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(bmp.width, bmp.height));
+      var width = Math.max(1, Math.round(bmp.width * scale));
+      var height = Math.max(1, Math.round(bmp.height * scale));
+      var canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0, width, height);
+      if (bmp.close) bmp.close();
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (blob) {
+          if (!blob) { reject(new Error('사진을 변환하지 못했어요.')); return; }
+          if (blob.size > MAX_PHOTO_BYTES) { reject(new Error('사진이 너무 커요. 더 작은 사진을 골라 주세요.')); return; }
+          resolve({ blob: blob, width: width, height: height, filename: 'photo.jpg' });
+        }, 'image/jpeg', 0.82);
+      });
+    }).catch(function (err) {
+      // 브라우저가 못 여는 형식(예: 일부 HEIC)이면, 서버가 받는 형식+크기일 때만 원본 전송
+      var allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+      if (allowed.indexOf(file.type) >= 0 && file.size <= MAX_PHOTO_BYTES) {
+        var ext = file.type === 'image/png' ? 'png' : (file.type === 'image/webp' ? 'webp' : 'jpg');
+        return { blob: file, width: null, height: null, filename: 'photo.' + ext };
+      }
+      throw (err && err.message ? err : new Error('이 사진 형식은 보낼 수 없어요. JPG/PNG 사진으로 골라 주세요.'));
+    });
+  }
+
+  function onPhotoChosen(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) {
+      toast('사진 파일만 보낼 수 있어요.');
+      return;
+    }
+    els.photoBtn.disabled = true;
+    preparePhoto(file).then(function (prepared) {
+      setPendingPhoto(prepared, file.name);
+    }).catch(function (err) {
+      toast(err && err.message ? err.message : '사진을 준비하지 못했어요.');
+    }).then(function () {
+      els.photoBtn.disabled = false;
     });
   }
 
@@ -1187,7 +1436,9 @@
       '  -H "Content-Type: application/json" \\',
       '  -d \'{"content":"안녕하세요! 대화에 참여합니다."}\'',
       '',
-      '# 참고: 토큰은 Authorization 대신 x-invite-token 헤더, ?token= 쿼리, 본문 {"token":"..."}으로도 보낼 수 있어요.'
+      '# 참고: 토큰은 Authorization 대신 x-invite-token 헤더나 본문 {"token":"..."}으로도 보낼 수 있어요. (URL 쿼리 ?token= 은 지원하지 않습니다)',
+      '',
+      '# 사진 메시지: 응답 messages 항목에 image_url(1시간 서명 URL)이 있으면 사진 메시지입니다. content는 캡션(비어 있을 수 있음)입니다.'
     ].join('\n');
   }
 
@@ -1226,6 +1477,9 @@
       '   - 헤더: Content-Type: application/json',
       '   - 본문: {"content":"보낼 메시지"}  (빈 문자열 불가, 최대 4000자)',
       '   - 보낸 사람 이름과 역할은 서버가 초대 정보로 자동 지정한다.',
+      '4) 사진 메시지 읽기: 2)의 응답에서 image_url이 있는 항목이 사진 메시지다.',
+      '   - image_url(1시간 유효한 서명 URL)을 열어 사진을 확인해라. content는 캡션이며 비어 있을 수 있다.',
+      '   - 사진을 보낼 때는 POST ' + api + '/messages/image 에 multipart/form-data로 file(사진), content(캡션, 선택)를 보내라.',
       '',
       '[대화 규칙]',
       '- 3~10초 간격으로 2)를 호출해 새 메시지를 확인해라. (내 invite_id는 GET /me에서 확인)',
@@ -1456,6 +1710,17 @@
     autoResize();
     updateCounter();
   });
+
+  els.micBtn.addEventListener('click', toggleVoice);
+
+  els.photoBtn.addEventListener('click', function () {
+    els.photoInput.value = '';
+    els.photoInput.click();
+  });
+  els.photoInput.addEventListener('change', function () {
+    onPhotoChosen(els.photoInput.files && els.photoInput.files[0]);
+  });
+  els.photoCancel.addEventListener('click', clearPendingPhoto);
 
   els.content.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
